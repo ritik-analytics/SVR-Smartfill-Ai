@@ -2,8 +2,11 @@ import 'package:material_ui/material_ui.dart';
 import '../services/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common.dart';
+import 'reports_screen.dart';
+import 'sync_backup_screen.dart';
 import 'templates_screen.dart';
 import 'voice_screen.dart';
+import 'whatsapp_screen.dart';
 
 class OverviewScreen extends StatelessWidget {
   final AppState state;
@@ -15,28 +18,29 @@ class OverviewScreen extends StatelessWidget {
     final st = state.stats;
     final verifiedDocs = (st.documents - st.needsReview).clamp(0, st.documents);
     final progress = st.documents == 0 ? 1.0 : verifiedDocs / st.documents;
+    final alerts = state.totalAlertsCount;
 
     return RefreshIndicator(
       onRefresh: state.refreshAll,
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
         children: [
-          // Executive Hero Card
+          // Executive Hero Card with Brand Logo & Completion Ring
           StaggeredEntrance(
             index: 0,
             child: Container(
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
                 gradient: const LinearGradient(
-                  colors: [SvrColors.navy, Color(0xFF1A2B50)],
+                  colors: [SvrColors.navy, Color(0xFF172B54)],
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                 ),
                 borderRadius: BorderRadius.circular(24),
                 boxShadow: [
                   BoxShadow(
-                    color: SvrColors.navy.withValues(alpha: 0.24),
-                    blurRadius: 20,
+                    color: SvrColors.navy.withValues(alpha: 0.25),
+                    blurRadius: 22,
                     offset: const Offset(0, 8),
                   ),
                 ],
@@ -47,21 +51,25 @@ class OverviewScreen extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: SvrColors.lime.withValues(alpha: 0.16),
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: Text(
-                            '${st.plan.toUpperCase()} PLAN · ${state.session?.role.toUpperCase() ?? 'USER'}',
-                            style: const TextStyle(
-                              color: SvrColors.lime,
-                              fontSize: 10,
-                              fontWeight: FontWeight.w800,
-                              letterSpacing: 0.7,
+                        Row(
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: SvrColors.lime.withValues(alpha: 0.16),
+                                borderRadius: BorderRadius.circular(20),
+                              ),
+                              child: Text(
+                                '${st.plan.toUpperCase()} · ${state.activeRole.title.toUpperCase()}',
+                                style: const TextStyle(
+                                  color: SvrColors.lime,
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 0.6,
+                                ),
+                              ),
                             ),
-                          ),
+                          ],
                         ),
                         const SizedBox(height: 12),
                         Text(
@@ -77,8 +85,8 @@ class OverviewScreen extends StatelessWidget {
                         Text(
                           st.needsReview > 0
                               ? (state.isHindi
-                                  ? '${st.needsReview} दस्तावेज़ समीक्षा के लिए लंबित हैं।'
-                                  : '${st.needsReview} document(s) awaiting human review.')
+                                  ? '${st.needsReview} दस्तावेज़ समीक्षा के लिए लंबित'
+                                  : '${st.needsReview} doc(s) awaiting human review')
                               : (state.isHindi
                                   ? 'सभी दस्तावेज़ सत्यापित हैं!'
                                   : 'All documents reviewed & ready.'),
@@ -87,7 +95,7 @@ class OverviewScreen extends StatelessWidget {
                       ],
                     ),
                   ),
-                  const SizedBox(width: 14),
+                  const SizedBox(width: 12),
                   ProgressRing(
                     progress: progress,
                     size: 76,
@@ -103,7 +111,7 @@ class OverviewScreen extends StatelessWidget {
                           ),
                         ),
                         Text(
-                          state.isHindi ? 'सत्यापित' : 'done',
+                          state.isHindi ? 'सत्यापित' : 'verified',
                           style: const TextStyle(color: Color(0xFF94A3B8), fontSize: 9.5),
                         ),
                       ],
@@ -113,18 +121,46 @@ class OverviewScreen extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
+
+          // Live AI Error & Conflict Alert Strip (PDF 4.5)
+          if (alerts > 0)
+            StaggeredEntrance(
+              index: 1,
+              child: Card(
+                color: SvrColors.warning.withValues(alpha: AppTheme.isDark(context) ? 0.14 : 0.10),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  side: BorderSide(color: SvrColors.warning.withValues(alpha: 0.35)),
+                ),
+                child: ListTile(
+                  dense: true,
+                  onTap: state.openPendingDocs,
+                  leading: const Icon(Icons.auto_awesome_rounded, color: SvrColors.warning),
+                  title: Text(
+                    state.isHindi
+                        ? '$alerts AI त्रुटि / कॉन्फ़्लिक्ट चेतावनी'
+                        : '$alerts AI Quality / Conflict Alert(s)',
+                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
+                  ),
+                  subtitle: const Text('Tap to review blur, expiry, or DOB mismatches',
+                      style: TextStyle(fontSize: 11.5)),
+                  trailing: const Icon(Icons.chevron_right_rounded, color: SvrColors.warning),
+                ),
+              ),
+            ),
+          const SizedBox(height: 12),
 
           // 2x2 Animated KPI Stats
           StaggeredEntrance(
-            index: 1,
+            index: 2,
             child: GridView.count(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
               crossAxisCount: 2,
-              crossAxisSpacing: 12,
-              mainAxisSpacing: 12,
-              childAspectRatio: 1.55,
+              crossAxisSpacing: 11,
+              mainAxisSpacing: 11,
+              childAspectRatio: 1.58,
               children: [
                 _KpiCard(
                   label: s.profilesLabel,
@@ -138,7 +174,7 @@ class OverviewScreen extends StatelessWidget {
                   value: st.documents,
                   icon: Icons.description_rounded,
                   accent: SvrColors.warning,
-                  badge: st.needsReview > 0 ? '${st.needsReview} pending' : null,
+                  badge: st.needsReview > 0 ? '${st.needsReview} review' : null,
                   onTap: () => state.setTab(1),
                 ),
                 _KpiCard(
@@ -161,16 +197,16 @@ class OverviewScreen extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 16),
 
-          // Quick Action Carousel
+          // All V5 Modules Quick Carousel (PDF 4.1 - 4.10)
           StaggeredEntrance(
-            index: 2,
+            index: 3,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(s.quickActions,
-                    style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800)),
+                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
                 const SizedBox(height: 10),
                 SizedBox(
                   height: 92,
@@ -199,12 +235,30 @@ class OverviewScreen extends StatelessWidget {
                         ),
                       ),
                       _ActionPillCard(
-                        icon: Icons.layers_rounded,
-                        label: s.newTemplate,
+                        icon: Icons.forum_rounded,
+                        label: 'WhatsApp Intake',
+                        color: const Color(0xFF059669),
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => WhatsAppScreen(state: state)),
+                        ),
+                      ),
+                      _ActionPillCard(
+                        icon: Icons.sync_rounded,
+                        label: 'Sync & Backup',
+                        color: SvrColors.sky,
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(builder: (_) => SyncBackupScreen(state: state)),
+                        ),
+                      ),
+                      _ActionPillCard(
+                        icon: Icons.assessment_rounded,
+                        label: 'Reports / CSV',
                         color: SvrColors.violet,
                         onTap: () => Navigator.push(
                           context,
-                          MaterialPageRoute(builder: (_) => TemplatesScreen(state: state)),
+                          MaterialPageRoute(builder: (_) => ReportsScreen(state: state)),
                         ),
                       ),
                     ],
@@ -213,11 +267,11 @@ class OverviewScreen extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(height: 18),
+          const SizedBox(height: 16),
 
           // Recent Activity Feed
           StaggeredEntrance(
-            index: 3,
+            index: 4,
             child: Card(
               child: Padding(
                 padding: const EdgeInsets.all(16),
@@ -228,70 +282,71 @@ class OverviewScreen extends StatelessWidget {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text(s.recentActivity,
-                            style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800)),
+                            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
                         StatusPill(
-                          label: state.isDemo ? 'LOCAL' : 'SYNCED',
-                          color: state.isDemo ? SvrColors.warning : SvrColors.success,
+                          label: state.offlineMode
+                              ? 'QUEUE (${state.syncQueue.length})'
+                              : (state.isDemo ? 'LOCAL' : 'SYNCED'),
+                          color: state.offlineMode || state.isDemo
+                              ? SvrColors.warning
+                              : SvrColors.success,
                         ),
                       ],
                     ),
                     const SizedBox(height: 12),
-                    if (state.auditEvents.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        child: Text('No recent activity yet.',
-                            style: TextStyle(color: AppTheme.muted(context), fontSize: 13)),
-                      )
-                    else
-                      ...state.auditEvents.take(4).map((e) {
-                        final icon = e.action.contains('doc')
-                            ? Icons.description_outlined
-                            : e.action.contains('form')
-                                ? Icons.dynamic_form_outlined
-                                : e.action.contains('profile')
-                                    ? Icons.person_outline_rounded
-                                    : Icons.history_rounded;
-                        return Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: Row(
-                            children: [
-                              Container(
-                                width: 34,
-                                height: 34,
-                                decoration: BoxDecoration(
-                                  color: AppTheme.cardAlt(context),
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: Icon(icon, size: 17, color: SvrColors.cobalt),
+                    ...state.auditEvents.take(5).map((e) {
+                      final icon = e.action.contains('whatsapp')
+                          ? Icons.forum_outlined
+                          : e.action.contains('conflict')
+                              ? Icons.warning_amber_rounded
+                              : e.action.contains('doc')
+                                  ? Icons.description_outlined
+                                  : e.action.contains('form')
+                                      ? Icons.dynamic_form_outlined
+                                      : Icons.history_rounded;
+                      final iconColor = e.action.contains('conflict')
+                          ? SvrColors.warning
+                          : e.action.contains('whatsapp')
+                              ? SvrColors.success
+                              : SvrColors.cobalt;
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 34,
+                              height: 34,
+                              decoration: BoxDecoration(
+                                color: iconColor.withValues(alpha: 0.11),
+                                borderRadius: BorderRadius.circular(10),
                               ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      e.detail.isEmpty ? e.action : e.detail,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                          fontWeight: FontWeight.w700, fontSize: 13),
-                                    ),
-                                    Text(
-                                      e.action,
-                                      style:
-                                          TextStyle(fontSize: 11, color: AppTheme.muted(context)),
-                                    ),
-                                  ],
-                                ),
+                              child: Icon(icon, size: 17, color: iconColor),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    e.detail.isEmpty ? e.action : e.detail,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                        fontWeight: FontWeight.w700, fontSize: 12.5),
+                                  ),
+                                  Text(e.action,
+                                      style: TextStyle(
+                                          fontSize: 10.5, color: AppTheme.muted(context))),
+                                ],
                               ),
-                              Text(
-                                relativeTime(e.createdAt),
-                                style: TextStyle(fontSize: 11, color: AppTheme.muted(context)),
-                              ),
-                            ],
-                          ),
-                        );
-                      }),
+                            ),
+                            Text(relativeTime(e.createdAt),
+                                style:
+                                    TextStyle(fontSize: 11, color: AppTheme.muted(context))),
+                          ],
+                        ),
+                      );
+                    }),
                   ],
                 ),
               ),
@@ -299,7 +354,7 @@ class OverviewScreen extends StatelessWidget {
           ),
           const SizedBox(height: 14),
           StaggeredEntrance(
-            index: 4,
+            index: 5,
             child: SafetyBanner(text: s.safetyDisclaimer),
           ),
         ],

@@ -4,6 +4,8 @@ import '../models/models.dart';
 import '../services/app_state.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common.dart';
+import 'reports_screen.dart';
+import 'sync_backup_screen.dart';
 
 class VoiceScreen extends StatefulWidget {
   final AppState state;
@@ -17,6 +19,7 @@ class _VoiceScreenState extends State<VoiceScreen> {
   String lang = 'hi-IN';
   bool listening = false;
   final _transcriptCtrl = TextEditingController();
+  VoiceAction? preview;
 
   static const _samples = {
     'hi-IN':
@@ -24,6 +27,14 @@ class _VoiceScreenState extends State<VoiceScreen> {
     'en-IN':
         'Name: Deepak Mehta\nFather Name: Rajesh Mehta\nDOB: 1993-04-14\nPhone: +91 99102 33445\nAddress: 19 Nehru Place, New Delhi 110019',
   };
+
+  static const _commands = [
+    'Open employee profile',
+    'Show pending reviews',
+    'Export CSV report',
+    'Sync now',
+    'लंबित समीक्षा दिखाओ',
+  ];
 
   @override
   void dispose() {
@@ -37,23 +48,67 @@ class _VoiceScreenState extends State<VoiceScreen> {
       if (listening && _transcriptCtrl.text.trim().isEmpty) {
         _transcriptCtrl.text = _samples[lang]!;
       }
+      preview = parseVoiceCommand(_transcriptCtrl.text);
     });
   }
 
-  Future<void> _createProfileFromTranscript() async {
-    final fields = suggestFieldsFromOcr(_transcriptCtrl.text);
-    if (fields.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Use "Name: ..., Phone: ..." format to parse fields.')),
+  void _previewCommand(String cmd) {
+    setState(() {
+      _transcriptCtrl.text = cmd;
+      preview = parseVoiceCommand(cmd);
+    });
+  }
+
+  Future<void> _executeAction(VoiceAction action) async {
+    if (action.sensitive) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Confirm Sensitive Action'),
+          content: Text('${action.title}: ${action.description}'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Confirm')),
+          ],
+        ),
       );
-      return;
+      if (confirmed != true) return;
     }
-    final label = fields['name'] ?? 'Voice Draft Profile';
-    await widget.state.saveProfile(label: label, fields: fields);
+
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Created profile "$label" from voice transcript!')),
-    );
+    switch (action.actionType) {
+      case 'create_profile':
+        final label = action.payload['name'] ?? 'Voice Draft Profile';
+        await widget.state.saveProfile(label: label, fields: action.payload);
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Profile "$label" created!')),
+        );
+        break;
+      case 'pending_reviews':
+        Navigator.pop(context);
+        widget.state.openPendingDocs();
+        break;
+      case 'navigate':
+        final idx = int.tryParse(action.payload['tab'] ?? '0') ?? 0;
+        Navigator.pop(context);
+        widget.state.setTab(idx);
+        break;
+      case 'export_report':
+        Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => ReportsScreen(state: widget.state)),
+        );
+        break;
+      case 'sync_now':
+        Navigator.push(
+          context,
+          MaterialPageRoute(builder: (_) => SyncBackupScreen(state: widget.state)),
+        );
+        break;
+      default:
+        break;
+    }
   }
 
   @override
@@ -77,7 +132,6 @@ class _VoiceScreenState extends State<VoiceScreen> {
             ),
             child: Column(
               children: [
-                // Language pill toggle
                 Container(
                   padding: const EdgeInsets.all(4),
                   decoration: BoxDecoration(
@@ -110,9 +164,9 @@ class _VoiceScreenState extends State<VoiceScreen> {
                     ],
                   ),
                 ),
-                const SizedBox(height: 22),
+                const SizedBox(height: 20),
                 VoiceWaveform(active: listening, color: SvrColors.lime),
-                const SizedBox(height: 18),
+                const SizedBox(height: 16),
                 GestureDetector(
                   onTap: _toggleListen,
                   child: AnimatedContainer(
@@ -138,20 +192,99 @@ class _VoiceScreenState extends State<VoiceScreen> {
                     ),
                   ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 10),
                 Text(
                   listening
-                      ? 'Listening ($lang)... tap to stop'
-                      : 'Tap mic to start dictation preview',
-                  style: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 12.5),
+                      ? 'Listening ($lang)... tap to preview action'
+                      : 'Tap mic or select a quick command below',
+                  style: const TextStyle(color: Color(0xFFCBD5E1), fontSize: 12),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 14),
+
+          // Quick Voice Commands (PDF 4.7)
+          const Text('Supported Commands (HI / EN)',
+              style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 7,
+            runSpacing: 7,
+            children: _commands
+                .map((cmd) => ActionChip(
+                      label: Text(cmd, style: const TextStyle(fontSize: 12)),
+                      avatar: const Icon(Icons.mic_none_rounded, size: 15),
+                      onPressed: () => _previewCommand(cmd),
+                    ))
+                .toList(),
+          ),
+          const SizedBox(height: 14),
+
+          // Action Preview Card (requires explicit user confirmation!)
+          if (preview != null) ...[
+            Card(
+              color: (preview!.sensitive ? SvrColors.warning : SvrColors.cobalt)
+                  .withValues(alpha: AppTheme.isDark(context) ? 0.14 : 0.08),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(18),
+                side: BorderSide(
+                    color: (preview!.sensitive ? SvrColors.warning : SvrColors.cobalt)
+                        .withValues(alpha: 0.35)),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          preview!.sensitive ? Icons.shield_outlined : Icons.bolt_rounded,
+                          color: preview!.sensitive ? SvrColors.warning : SvrColors.cobalt,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text('Action Preview: ${preview!.title}',
+                              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13.5)),
+                        ),
+                        if (preview!.sensitive)
+                          const StatusPill(label: 'CONFIRM REQ', color: SvrColors.warning),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(preview!.description,
+                        style: TextStyle(fontSize: 12, color: AppTheme.muted(context))),
+                    if (preview!.actionType != 'help') ...[
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: OutlinedButton(
+                              onPressed: () => setState(() => preview = null),
+                              child: const Text('Cancel'),
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: FilledButton(
+                              onPressed: () => _executeAction(preview!),
+                              child: const Text('Confirm & Run'),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+          ],
+
           Card(
             child: Padding(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(15),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
@@ -161,58 +294,38 @@ class _VoiceScreenState extends State<VoiceScreen> {
                       const Text('Transcript (Editable)',
                           style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
                       TextButton.icon(
-                        onPressed: () {
-                          _transcriptCtrl.text = _samples[lang]!;
-                          setState(() {});
-                        },
+                        onPressed: () => _previewCommand(_samples[lang]!),
                         icon: const Icon(Icons.auto_awesome_rounded, size: 16),
                         label: const Text('Insert Sample'),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 8),
                   TextField(
                     controller: _transcriptCtrl,
-                    maxLines: 6,
-                    decoration: const InputDecoration(
-                      hintText: 'Your dictated Hindi or English text appears here...',
-                    ),
+                    maxLines: 5,
+                    onChanged: (v) => setState(() => preview = parseVoiceCommand(v)),
+                    decoration: const InputDecoration(hintText: 'Speak or type command...'),
                   ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: () {
-                            Clipboard.setData(ClipboardData(text: _transcriptCtrl.text));
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              const SnackBar(content: Text('Copied transcript to clipboard.')),
-                            );
-                          },
-                          icon: const Icon(Icons.copy_rounded, size: 18),
-                          label: const Text('Copy'),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: FilledButton.icon(
-                          onPressed: _createProfileFromTranscript,
-                          icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
-                          label: Text(s.extractToProfile),
-                        ),
-                      ),
-                    ],
+                  const SizedBox(height: 10),
+                  OutlinedButton.icon(
+                    onPressed: () {
+                      Clipboard.setData(ClipboardData(text: _transcriptCtrl.text));
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Copied transcript.')),
+                      );
+                    },
+                    icon: const Icon(Icons.copy_rounded, size: 17),
+                    label: const Text('Copy Transcript'),
                   ),
                 ],
               ),
             ),
           ),
-          const SizedBox(height: 14),
-          SafetyBanner(
+          const SizedBox(height: 12),
+          const SafetyBanner(
             text:
-                'Voice dictation uses sample preview in offline mode; wire Android SpeechRecognizer for live device STT. Always review transcripts — voice input never auto-submits legal forms.',
+                'PDF 4.7 Policy: Every voice command displays an action preview before running. Sensitive actions (delete/export) always require explicit confirmation.',
             icon: Icons.info_outline_rounded,
-            accent: AppTheme.isDark(context) ? SvrColors.sky : SvrColors.cobalt,
           ),
         ],
       ),

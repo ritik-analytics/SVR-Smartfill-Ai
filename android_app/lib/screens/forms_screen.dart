@@ -25,8 +25,11 @@ class _FormsScreenState extends State<FormsScreen> {
     );
     final Map<String, TextEditingController> ctrls = {};
     final Map<String, String> selectValues = {};
+    final Map<String, bool> checkValues = {};
     int? lastFilledCount;
+    List<String> unmappedLabels = [];
     String status = 'draft';
+    List<ValidationIssue> liveIssues = [];
 
     void syncControllers(FormTemplate? tpl) {
       for (final c in ctrls.values) {
@@ -34,14 +37,28 @@ class _FormsScreenState extends State<FormsScreen> {
       }
       ctrls.clear();
       selectValues.clear();
+      checkValues.clear();
       if (tpl == null) return;
       for (final f in tpl.fields) {
         ctrls[f.key] = TextEditingController();
         if (f.type == 'select' && f.options.isNotEmpty) {
           selectValues[f.key] = f.options.first;
           ctrls[f.key]!.text = f.options.first;
+        } else if (f.type == 'checkbox') {
+          checkValues[f.key] = false;
+          ctrls[f.key]!.text = 'false';
         }
       }
+    }
+
+    Map<String, String> collectData() {
+      final data = <String, String>{};
+      for (final e in ctrls.entries) {
+        if (e.value.text.trim().isNotEmpty) {
+          data[e.key] = e.value.text.trim();
+        }
+      }
+      return data;
     }
 
     syncControllers(selectedTpl);
@@ -54,14 +71,22 @@ class _FormsScreenState extends State<FormsScreen> {
           padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
           child: DraggableScrollableSheet(
             expand: false,
-            initialChildSize: 0.88,
+            initialChildSize: 0.90,
             maxChildSize: 0.96,
             builder: (ctx, scrollCtrl) => ListView(
               controller: scrollCtrl,
               padding: const EdgeInsets.fromLTRB(20, 4, 20, 28),
               children: [
-                Text(widget.state.s.newForm,
-                    style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(widget.state.s.newForm,
+                          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+                    ),
+                    if (selectedTpl != null)
+                      StatusPill(label: 'TPL v${selectedTpl!.version}', color: SvrColors.violet),
+                  ],
+                ),
                 const SizedBox(height: 12),
                 TextField(
                   controller: titleCtrl,
@@ -74,12 +99,17 @@ class _FormsScreenState extends State<FormsScreen> {
                 if (templates.isNotEmpty)
                   DropdownButtonFormField<String>(
                     initialValue: selectedTpl?.id,
+                    isExpanded: true,
                     decoration: const InputDecoration(
-                      labelText: 'Select Template (Dynamic Fields)',
+                      labelText: 'Template (Company / Labour / HR / KYC)',
                       prefixIcon: Icon(Icons.dashboard_customize_rounded),
                     ),
                     items: templates
-                        .map((t) => DropdownMenuItem(value: t.id, child: Text(t.title)))
+                        .map((t) => DropdownMenuItem(
+                              value: t.id,
+                              child: Text('${t.title} (v${t.version})',
+                                  overflow: TextOverflow.ellipsis),
+                            ))
                         .toList(),
                     onChanged: (id) {
                       final found = templates.firstWhere((t) => t.id == id);
@@ -87,36 +117,38 @@ class _FormsScreenState extends State<FormsScreen> {
                         selectedTpl = found;
                         titleCtrl.text = '${found.title} — Draft';
                         lastFilledCount = null;
+                        unmappedLabels = [];
+                        liveIssues = [];
                         syncControllers(found);
                       });
                     },
                   ),
                 const SizedBox(height: 12),
 
-                // Smart Auto-Fill Bar
+                // Smart Auto-Fill Preview Bar (PDF 4.2 Step 7-8)
                 if (selectedTpl != null && widget.state.profiles.isNotEmpty)
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
                       color: SvrColors.lime.withValues(alpha: 0.16),
                       borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: SvrColors.limeDeep.withValues(alpha: 0.35)),
+                      border: Border.all(color: SvrColors.limeDeep.withValues(alpha: 0.40)),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Row(
                           children: [
-                            const Icon(Icons.auto_fix_high_rounded, size: 18, color: SvrColors.navy),
+                            const Icon(Icons.auto_fix_high_rounded,
+                                size: 18, color: SvrColors.navy),
                             const SizedBox(width: 8),
-                            Text(
-                              widget.state.s.autoFill,
-                              style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13),
-                            ),
+                            Text(widget.state.s.autoFill,
+                                style:
+                                    const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
                             const Spacer(),
                             if (lastFilledCount != null)
                               StatusPill(
-                                label: '$lastFilledCount filled',
+                                label: '$lastFilledCount mapped',
                                 color: SvrColors.success,
                               ),
                           ],
@@ -128,19 +160,17 @@ class _FormsScreenState extends State<FormsScreen> {
                               child: DropdownButtonFormField<String>(
                                 initialValue: selectedProfile?.id,
                                 isExpanded: true,
-                                hint: const Text('Choose saved profile'),
+                                hint: const Text('Choose verified profile'),
                                 items: widget.state.profiles
                                     .map((p) => DropdownMenuItem(
                                           value: p.id,
                                           child: Text(p.label, overflow: TextOverflow.ellipsis),
                                         ))
                                     .toList(),
-                                onChanged: (id) {
-                                  setModal(() {
-                                    selectedProfile =
-                                        widget.state.profiles.firstWhere((p) => p.id == id);
-                                  });
-                                },
+                                onChanged: (id) => setModal(() {
+                                  selectedProfile =
+                                      widget.state.profiles.firstWhere((p) => p.id == id);
+                                }),
                               ),
                             ),
                             const SizedBox(width: 8),
@@ -148,27 +178,37 @@ class _FormsScreenState extends State<FormsScreen> {
                               onPressed: selectedProfile == null
                                   ? null
                                   : () {
-                                      final count = widget.state.matchProfileToTemplate(
+                                      final res = widget.state.matchProfileToTemplate(
                                         profile: selectedProfile!,
                                         fields: selectedTpl!.fields,
                                         controllers: ctrls,
                                       );
                                       setModal(() {
-                                        lastFilledCount = count;
+                                        lastFilledCount = res.$1;
+                                        unmappedLabels = res.$2;
                                         titleCtrl.text =
                                             '${selectedProfile!.displayName} — ${selectedTpl!.title}';
+                                        liveIssues =
+                                            validateFormData(selectedTpl, collectData());
                                       });
                                     },
-                              child: const Text('Fill'),
+                              child: const Text('Preview Fill'),
                             ),
                           ],
                         ),
+                        if (unmappedLabels.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          Text(
+                            'Manual entry needed: ${unmappedLabels.join(', ')}',
+                            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+                          ),
+                        ],
                       ],
                     ),
                   ),
                 const SizedBox(height: 14),
 
-                // Dynamically Rendered Template Fields!
+                // Dynamic Fields (text, date, tel, email, number, textarea, select, checkbox)
                 if (selectedTpl != null)
                   ...selectedTpl!.fields.map((f) {
                     if (f.type == 'select' && f.options.isNotEmpty) {
@@ -176,7 +216,9 @@ class _FormsScreenState extends State<FormsScreen> {
                         padding: const EdgeInsets.only(bottom: 10),
                         child: DropdownButtonFormField<String>(
                           initialValue: selectValues[f.key],
-                          decoration: InputDecoration(labelText: f.label),
+                          decoration: InputDecoration(
+                            labelText: f.requiredField ? '${f.label} *' : f.label,
+                          ),
                           items: f.options
                               .map((o) => DropdownMenuItem(value: o, child: Text(o)))
                               .toList(),
@@ -188,6 +230,30 @@ class _FormsScreenState extends State<FormsScreen> {
                               });
                             }
                           },
+                        ),
+                      );
+                    }
+                    if (f.type == 'checkbox') {
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: AppTheme.cardAlt(ctx),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: AppTheme.cardBorder(ctx)),
+                          ),
+                          child: CheckboxListTile(
+                            value: checkValues[f.key] ?? false,
+                            title: Text(
+                              f.requiredField ? '${f.label} *' : f.label,
+                              style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                            ),
+                            onChanged: (v) => setModal(() {
+                              final b = v ?? false;
+                              checkValues[f.key] = b;
+                              ctrls[f.key]!.text = b ? 'true' : 'false';
+                            }),
+                          ),
                         ),
                       );
                     }
@@ -240,33 +306,62 @@ class _FormsScreenState extends State<FormsScreen> {
                   ],
                   onChanged: (v) => setModal(() => status = v ?? 'draft'),
                 ),
-                const SizedBox(height: 16),
-                SafetyBanner(text: widget.state.s.safetyDisclaimer),
-                const SizedBox(height: 14),
-                FilledButton.icon(
-                  onPressed: () async {
-                    final data = <String, String>{};
-                    for (final e in ctrls.entries) {
-                      if (e.value.text.trim().isNotEmpty) {
-                        data[e.key] = e.value.text.trim();
-                      }
-                    }
-                    await widget.state.createForm(
-                      title: titleCtrl.text.trim().isEmpty ? 'Form Record' : titleCtrl.text.trim(),
-                      templateId: selectedTpl?.id,
-                      data: data,
-                      status: status,
-                    );
-                    if (!ctx.mounted) return;
-                    Navigator.pop(ctx);
-                    if (!mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Form record saved successfully!')),
-                    );
-                  },
-                  icon: const Icon(Icons.check_rounded, size: 18),
-                  label: Text(widget.state.s.save),
+                const SizedBox(height: 12),
+
+                if (liveIssues.isNotEmpty) ...[
+                  const Text('AI Validation Warnings (PDF 4.5)',
+                      style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800)),
+                  const SizedBox(height: 6),
+                  ...liveIssues.map((i) => IssueCard(issue: i)),
+                  const SizedBox(height: 8),
+                ],
+
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => setModal(() {
+                          liveIssues = validateFormData(selectedTpl, collectData());
+                        }),
+                        icon: const Icon(Icons.fact_check_outlined, size: 18),
+                        label: const Text('Run AI Check'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: FilledButton.icon(
+                        onPressed: () async {
+                          final data = collectData();
+                          final issues = validateFormData(selectedTpl, data);
+                          if (status == 'approved' &&
+                              issues.any((i) => i.severity == 'error')) {
+                            setModal(() => liveIssues = issues);
+                            return;
+                          }
+                          await widget.state.createForm(
+                            title: titleCtrl.text.trim().isEmpty
+                                ? 'Form Record'
+                                : titleCtrl.text.trim(),
+                            templateId: selectedTpl?.id,
+                            templateVersion: selectedTpl?.version ?? 1,
+                            data: data,
+                            status: status,
+                          );
+                          if (!ctx.mounted) return;
+                          Navigator.pop(ctx);
+                          if (!mounted) return;
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('Form record saved successfully!')),
+                          );
+                        },
+                        icon: const Icon(Icons.check_rounded, size: 18),
+                        label: Text(widget.state.s.save),
+                      ),
+                    ),
+                  ],
                 ),
+                const SizedBox(height: 10),
+                SafetyBanner(text: widget.state.s.safetyDisclaimer),
               ],
             ),
           ),
@@ -294,6 +389,9 @@ class _FormsScreenState extends State<FormsScreen> {
                 StatusPill.forStatus(f.status),
               ],
             ),
+            const SizedBox(height: 4),
+            Text('Template version: v${f.templateVersion}',
+                style: TextStyle(fontSize: 11.5, color: AppTheme.muted(ctx))),
             const SizedBox(height: 12),
             if (f.data.isEmpty)
               const Text('No field values entered yet.')
@@ -309,21 +407,17 @@ class _FormsScreenState extends State<FormsScreen> {
                       children: [
                         Expanded(
                           flex: 2,
-                          child: Text(
-                            e.key.replaceAll('_', ' '),
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: AppTheme.muted(ctx),
-                            ),
-                          ),
+                          child: Text(e.key.replaceAll('_', ' '),
+                              style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppTheme.muted(ctx))),
                         ),
                         Expanded(
                           flex: 3,
-                          child: Text(
-                            e.value,
-                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-                          ),
+                          child: Text(e.value,
+                              style:
+                                  const TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
                         ),
                       ],
                     ),
@@ -391,7 +485,8 @@ class _FormsScreenState extends State<FormsScreen> {
             EmptyState(
               icon: Icons.dynamic_form_outlined,
               title: 'No forms yet',
-              subtitle: 'Generate a dynamic form from any template and auto-fill from a saved profile.',
+              subtitle:
+                  'Generate Company, Labour, Attendance, Leave, Advance, or KYC forms with Auto-Fill.',
               actionLabel: s.newForm,
               onAction: _openNewFormSheet,
             )
@@ -426,17 +521,15 @@ class _FormsScreenState extends State<FormsScreen> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
+                                  Text(f.title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                          fontWeight: FontWeight.w800, fontSize: 14)),
                                   Text(
-                                    f.title,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(
-                                        fontWeight: FontWeight.w800, fontSize: 14),
-                                  ),
-                                  Text(
-                                    '${f.data.length} fields · ${relativeTime(f.createdAt)}',
+                                    '${f.data.length} fields · tpl v${f.templateVersion} · ${relativeTime(f.createdAt)}',
                                     style: TextStyle(
-                                        fontSize: 12, color: AppTheme.muted(context)),
+                                        fontSize: 11.5, color: AppTheme.muted(context)),
                                   ),
                                 ],
                               ),

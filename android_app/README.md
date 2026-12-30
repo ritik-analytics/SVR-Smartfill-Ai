@@ -1,19 +1,24 @@
-# SVR SmartFill AI — Android App (Flutter / Material 3)
+# SVR SmartFill AI — Android App v2.0.0 (Flutter / Material 3)
 
-A professional, bilingual (English + हिन्दी), dynamic Android application built for **SVR SmartFill AI V5**.
+Professional, bilingual (English + हिन्दी), dynamic Android application implementing all modules from **SVR SmartFill AI V5 Complete Guide**.
 
-## Features
-- **Executive Overview Dashboard**: Animated completion ring, 2x2 animated KPI counters, review queue alert badge, quick-action carousel, and recent activity feed.
-- **Documents & OCR Review**: Real Android file picker (`PDF`, `JPG`, `PNG`, `WEBP`) wired to `POST /api/documents`, editable OCR review sheet, automatic ID masking (`XXXX-XXXX-4821`), human verification workflow, and one-tap **Create Profile** from detected fields.
-- **Dynamic Template-Driven Forms**: Select any template to dynamically render its exact input types (`text`, `date` picker, `tel`, `email`, `number`, `textarea`, `select`), plus one-tap **Auto-Fill from Profile** with smart fuzzy field matching and filled-field counter.
-- **Profile Vault**: Searchable employee/applicant cards with completeness progress bar, masked Aadhaar/PAN enforcement, and dynamic custom key-value fields.
-- **Template Builder**: Compose reusable templates (`company`, `labour`, `government`, `general`) with live field addition, type chips, required toggles, and removal.
-- **Voice Assistant (HI / EN)**: Animated waveform equalizer, Hindi (`hi-IN`) & English (`en-IN`) toggle, editable transcript, copy to clipboard, and one-tap profile extraction. *(Offline preview included; wire Android `SpeechRecognizer` for live device STT.)*
-- **Workspace Hub**: Team & Roles management, Subscription Plans (`Free`, `Starter ₹499/mo`, `Business ₹1,499/mo`, `Enterprise`), Audit Log timeline, API Server URL config with live ping test, Light/Dark theme switch, and English/हिन्दी toggle.
+## Brand Logo & Design
+- Official rounded shield-document + AI-spark logo (`assets/images/svr_logo.png`) + Android adaptive launcher icons (`mipmap-mdpi` .. `xxxhdpi` + `mipmap-anydpi-v26`).
+- Midnight Navy (`#0E172B`) + Electric Lime (`#B8F36A`) + Royal Blue (`#2563EB`) palette with animated **Light / Dark theme**.
 
-## Dual Mode
-- **Interactive Demo Mode**: Launch immediately from the Sign-In screen without any backend server. All changes persist locally via `SharedPreferences`.
-- **Live FastAPI Mode**: Point the app to your running `backend/` FastAPI server (`http://10.0.2.2:8000` on Android Emulator, or your LAN/HTTPS URL on a physical phone). Uses `Authorization: Bearer <token>` and `X-Org-Id` headers.
+## Activated V5 Modules (per PDF Guide)
+1. **User Roles & RBAC (Sec 3)**: 5 roles (`Owner`, `Company Admin`, `HR / Supervisor`, `Staff`, `Individual User`) with permissions matrix & demo role switcher.
+2. **AI Document Scanner / OCR (4.1)**: Real file picker (`PDF`, `JPG`, `PNG`, `WEBP`), auto document-type suggestion (`Aadhaar`, `PAN`, `Voter ID`, `Passport`, `Marksheet`, `Joining Document`, `Labour Card`), confidence score, blur/duplicate/expiry/DOB conflict warnings, and edit → approve → save to profile.
+3. **Smart Auto Form Filler (4.2)**: Maps profile data → template fields (`text`, `tel`, `email`, `date`, `number`, `textarea`, `select`/dropdown, `checkbox`) with preview of mapped vs. unmapped fields before saving.
+4. **Company & Labour Forms (4.3)**: Pre-seeded templates covering Employee Joining & Biodata (with Nominee & Emergency Contact), Labour Registration, Attendance Log, Leave Application, Advance/Salary Request, and Vendor KYC Intake.
+5. **Document Management (4.4)**: List & Employee-Folder views, missing document checklist, duplicate alerts, expiry reminders, and clipboard export.
+6. **AI Error Detection (4.5)**: Automatic required-field, date-format, phone/email, blur/low-confidence, duplicate filename, expiry, and cross-document DOB/name conflict validators.
+7. **Template Builder (4.6)**: Department tagging, dropdown options, checkbox declarations, required rules, and template versioning (`v1`, `v2`...).
+8. **Voice Assistant (4.7)**: Hindi (`hi-IN`) & English (`en-IN`) command parser with action preview cards & mandatory confirmation dialogs for sensitive actions (export/delete).
+9. **Admin Dashboard & Reports (4.8)**: Live KPI counts, AI alert strip, audit activity timeline, and role-gated CSV report export.
+10. **Cloud Sync, Offline Queue & Backup (4.9)**: Simulated offline mode toggle, offline work queue, Sync Now flush, side-by-side conflict resolver (`Keep Local` / `Keep Server`), and JSON backup export/restore.
+11. **WhatsApp Business Intake (4.10)**: Consent-verified intake queue for official WhatsApp Business API (no scraping/unofficial automation).
+12. **Plans & Billing (4.11)**: `Free Trial`, `Basic`, `Professional`, and `Business` catalogue with live usage meters. *(Payment webhooks not connected.)*
 
 ## Build APK
 ```bash
@@ -23,10 +28,7 @@ flutter analyze
 flutter test
 flutter build apk --release
 ```
-Output APK: `build/app/outputs/flutter-apk/app-release.apk`
-
-## Privacy & Safety Defaults
-- Full Aadhaar numbers are never stored by default; sensitive ID values are automatically masked.
-- AI/OCR output always starts in `needs_review` for mandatory human verification before official form use.
-- Payment gateway is not connected in this V5 foundation (`billing/plans` is catalogue metadata).
-- `usesCleartextTraffic="true"` is enabled for local HTTP development servers; switch to HTTPS and restrict cleartext traffic before production distribution.
+For a smaller APK (~20 MB for modern 64-bit phones):
+```bash
+flutter build apk --release --target-platform android-arm64
+```

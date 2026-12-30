@@ -1,10 +1,13 @@
 import 'dart:math';
 import 'package:material_ui/material_ui.dart';
+import '../models/models.dart';
 import '../theme/app_theme.dart';
 
+/// Displays the official generated SVR SmartFill AI brand logo emblem.
 class SvrLogo extends StatelessWidget {
   final double size;
-  const SvrLogo({super.key, this.size = 42});
+  final bool showGlow;
+  const SvrLogo({super.key, this.size = 42, this.showGlow = true});
 
   @override
   Widget build(BuildContext context) {
@@ -12,28 +15,38 @@ class SvrLogo extends StatelessWidget {
       width: size,
       height: size,
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [SvrColors.lime, Color(0xFF96EA3D)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        borderRadius: BorderRadius.circular(size * 0.30),
-        boxShadow: [
-          BoxShadow(
-            color: SvrColors.lime.withValues(alpha: 0.30),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
+        borderRadius: BorderRadius.circular(size * 0.25),
+        boxShadow: showGlow
+            ? [
+                BoxShadow(
+                  color: SvrColors.lime.withValues(alpha: 0.22),
+                  blurRadius: 14,
+                  offset: const Offset(0, 4),
+                ),
+              ]
+            : null,
       ),
-      alignment: Alignment.center,
-      child: Text(
-        'SVR',
-        style: TextStyle(
-          color: SvrColors.navy,
-          fontSize: size * 0.32,
-          fontWeight: FontWeight.w900,
-          letterSpacing: -0.5,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(size * 0.25),
+        child: Image.asset(
+          'assets/images/svr_logo.png',
+          width: size,
+          height: size,
+          fit: BoxFit.cover,
+          errorBuilder: (_, _, _) => Container(
+            width: size,
+            height: size,
+            color: SvrColors.navy,
+            alignment: Alignment.center,
+            child: Text(
+              'SVR',
+              style: TextStyle(
+                color: SvrColors.lime,
+                fontSize: size * 0.30,
+                fontWeight: FontWeight.w900,
+              ),
+            ),
+          ),
         ),
       ),
     );
@@ -58,6 +71,7 @@ class StatusPill extends StatelessWidget {
       case 'approved':
       case 'owner':
       case 'connected':
+      case 'imported':
         return StatusPill(
           label: status.replaceAll('_', ' ').toUpperCase(),
           color: SvrColors.success,
@@ -65,6 +79,7 @@ class StatusPill extends StatelessWidget {
         );
       case 'review':
       case 'needs_review':
+      case 'pending_review':
       case 'admin':
         return StatusPill(
           label: status.replaceAll('_', ' ').toUpperCase(),
@@ -73,14 +88,14 @@ class StatusPill extends StatelessWidget {
         );
       case 'draft':
       case 'staff':
-      case 'manager':
+      case 'hr_supervisor':
         return StatusPill(
           label: status.replaceAll('_', ' ').toUpperCase(),
           color: SvrColors.cobalt,
           icon: Icons.edit_note_rounded,
         );
       case 'archived':
-      case 'viewer':
+      case 'individual':
         return StatusPill(
           label: status.replaceAll('_', ' ').toUpperCase(),
           color: const Color(0xFF64748B),
@@ -96,9 +111,9 @@ class StatusPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4.5),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.12),
+        color: color.withValues(alpha: 0.13),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(color: color.withValues(alpha: 0.28), width: 1),
       ),
@@ -106,16 +121,71 @@ class StatusPill extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           if (icon != null) ...[
-            Icon(icon, size: 12, color: color),
+            Icon(icon, size: 11.5, color: color),
             const SizedBox(width: 4),
           ],
           Text(
             label,
             style: TextStyle(
               color: color,
-              fontSize: 10.5,
+              fontSize: 10,
               fontWeight: FontWeight.w800,
-              letterSpacing: 0.4,
+              letterSpacing: 0.35,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class IssueCard extends StatelessWidget {
+  final ValidationIssue issue;
+  const IssueCard({super.key, required this.issue});
+
+  @override
+  Widget build(BuildContext context) {
+    final color = issue.severity == 'error'
+        ? SvrColors.danger
+        : issue.severity == 'warning'
+            ? SvrColors.warning
+            : SvrColors.cobalt;
+    final icon = issue.severity == 'error'
+        ? Icons.error_outline_rounded
+        : Icons.warning_amber_rounded;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.all(11),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: AppTheme.isDark(context) ? 0.14 : 0.08),
+        borderRadius: BorderRadius.circular(13),
+        border: Border.all(color: color.withValues(alpha: 0.30)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, color: color, size: 18),
+          const SizedBox(width: 9),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(issue.title,
+                    style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800, color: color)),
+                const SizedBox(height: 2),
+                Text(issue.detail, style: const TextStyle(fontSize: 11.5, height: 1.35)),
+                if (issue.suggestion != null) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    'Fix: ${issue.suggestion}',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600,
+                      color: AppTheme.muted(context),
+                    ),
+                  ),
+                ],
+              ],
             ),
           ),
         ],
@@ -141,7 +211,7 @@ class AnimatedCounter extends StatelessWidget {
 }
 
 class ProgressRing extends StatelessWidget {
-  final double progress; // 0..1
+  final double progress;
   final double size;
   final Color color;
   final Color trackColor;
@@ -212,11 +282,11 @@ class StaggeredEntrance extends StatelessWidget {
   Widget build(BuildContext context) {
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: 1),
-      duration: Duration(milliseconds: 280 + (index.clamp(0, 6) * 65)),
+      duration: Duration(milliseconds: 260 + (index.clamp(0, 6) * 55)),
       curve: Curves.easeOutCubic,
       builder: (context, t, child) => Opacity(
         opacity: t,
-        child: Transform.translate(offset: Offset(0, 16 * (1 - t)), child: child),
+        child: Transform.translate(offset: Offset(0, 14 * (1 - t)), child: child),
       ),
       child: child,
     );
@@ -254,7 +324,7 @@ class SafetyBanner extends StatelessWidget {
               text,
               style: TextStyle(
                 fontSize: 12,
-                height: 1.45,
+                height: 1.42,
                 color: AppTheme.isDark(context) ? SvrColors.darkText : SvrColors.navyMid,
               ),
             ),
@@ -285,29 +355,29 @@ class EmptyState extends StatelessWidget {
   Widget build(BuildContext context) {
     return Center(
       child: Padding(
-        padding: const EdgeInsets.all(32),
+        padding: const EdgeInsets.all(28),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: 68,
-              height: 68,
+              width: 64,
+              height: 64,
               decoration: BoxDecoration(
                 color: SvrColors.cobalt.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(22),
+                borderRadius: BorderRadius.circular(20),
               ),
-              child: Icon(icon, size: 34, color: SvrColors.cobalt),
+              child: Icon(icon, size: 32, color: SvrColors.cobalt),
             ),
-            const SizedBox(height: 16),
-            Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 14),
+            Text(title, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w800)),
             const SizedBox(height: 6),
             Text(
               subtitle,
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 13, color: AppTheme.muted(context), height: 1.4),
+              style: TextStyle(fontSize: 12.5, color: AppTheme.muted(context), height: 1.4),
             ),
             if (actionLabel != null && onAction != null) ...[
-              const SizedBox(height: 18),
+              const SizedBox(height: 16),
               FilledButton.icon(
                 onPressed: onAction,
                 icon: const Icon(Icons.add_rounded, size: 18),
@@ -348,7 +418,7 @@ class _VoiceWaveformState extends State<VoiceWaveform> with SingleTickerProvider
 
   @override
   Widget build(BuildContext context) {
-    const bars = 22;
+    const bars = 24;
     return SizedBox(
       height: 54,
       child: AnimatedBuilder(
@@ -357,14 +427,14 @@ class _VoiceWaveformState extends State<VoiceWaveform> with SingleTickerProvider
           return Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: List.generate(bars, (i) {
-              final phase = (_ctrl.value * pi * 2) + (i * 0.45);
+              final phase = (_ctrl.value * pi * 2) + (i * 0.44);
               final factor = widget.active
                   ? (0.28 + 0.72 * ((sin(phase) + 1) / 2) * (1 - (i - bars / 2).abs() / (bars * 0.7)))
                   : 0.16;
               return AnimatedContainer(
-                duration: const Duration(milliseconds: 120),
-                margin: const EdgeInsets.symmetric(horizontal: 2.3),
-                width: 4.5,
+                duration: const Duration(milliseconds: 110),
+                margin: const EdgeInsets.symmetric(horizontal: 2.2),
+                width: 4.3,
                 height: max(7.0, 50.0 * factor),
                 decoration: BoxDecoration(
                   color: widget.active ? widget.color : widget.color.withValues(alpha: 0.35),

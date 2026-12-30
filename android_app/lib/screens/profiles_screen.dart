@@ -24,6 +24,8 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
     final emailCtrl = TextEditingController(text: existing?.fields['email'] ?? '');
     final addressCtrl = TextEditingController(text: existing?.fields['address'] ?? '');
     final roleCtrl = TextEditingController(text: existing?.fields['designation'] ?? '');
+    final nomineeCtrl = TextEditingController(text: existing?.fields['nominee'] ?? '');
+    final emergencyCtrl = TextEditingController(text: existing?.fields['emergency_contact'] ?? '');
     final aadhaarCtrl = TextEditingController(text: existing?.fields['aadhaar_masked'] ?? '');
 
     final extraKeys = (existing?.fields.keys ?? const <String>[])
@@ -35,6 +37,8 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
               'email',
               'address',
               'designation',
+              'nominee',
+              'emergency_contact',
               'aadhaar_masked',
             ].contains(k))
         .map((k) => (TextEditingController(text: k), TextEditingController(text: existing!.fields[k])))
@@ -130,6 +134,31 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
                   ),
                 ),
                 const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: nomineeCtrl,
+                        decoration: const InputDecoration(
+                          labelText: 'Nominee',
+                          prefixIcon: Icon(Icons.people_outline_rounded),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: TextField(
+                        controller: emergencyCtrl,
+                        keyboardType: TextInputType.phone,
+                        decoration: const InputDecoration(
+                          labelText: 'Emergency Phone',
+                          prefixIcon: Icon(Icons.emergency_outlined),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
                 TextField(
                   controller: aadhaarCtrl,
                   decoration: const InputDecoration(
@@ -203,6 +232,8 @@ class _ProfilesScreenState extends State<ProfilesScreen> {
                       'phone': phoneCtrl.text.trim(),
                       'email': emailCtrl.text.trim(),
                       'designation': roleCtrl.text.trim(),
+                      'nominee': nomineeCtrl.text.trim(),
+                      'emergency_contact': emergencyCtrl.text.trim(),
                       'aadhaar_masked': maskSensitiveId(aadhaarCtrl.text.trim()),
                       'address': addressCtrl.text.trim(),
                     }..removeWhere((_, v) => v.isEmpty);
